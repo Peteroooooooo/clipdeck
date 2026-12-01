@@ -40,7 +40,7 @@ function ClipToShape() {
  * only correct over an opaque backdrop: over a translucent one (live mode, where the desktop is
  * composited by Windows outside the page) the three passes stack their alpha and turn grey.
  */
-function PlainGlassFilter({ id, width, height, maps, displacementScale }: GlassFilterProps) {
+function PlainGlassFilter({ id, width, height, maps, displacementScale }: Omit<GlassFilterProps, 'aberrationIntensity'>) {
   return (
     <svg aria-hidden="true" className="liquid-defs" focusable="false">
       <filter colorInterpolationFilters="sRGB" filterUnits="userSpaceOnUse" height={height} id={id} width={width} x="0" y="0">
@@ -260,7 +260,6 @@ interface LiquidGlassProps {
   variant?: 'surface' | 'lens'
   /** Pause ResizeObserver map regeneration while animating the element's size. */
   freezeMap?: boolean
-  style?: CSSProperties
   ref?: React.Ref<HTMLDivElement>
 }
 
@@ -271,7 +270,6 @@ export function LiquidGlass({
   magnetic = false,
   variant = 'surface',
   freezeMap = false,
-  style,
   ref,
 }: LiquidGlassProps) {
   const settings = useContext(LiquidGlassContext)
@@ -374,12 +372,11 @@ export function LiquidGlass({
       aria-hidden={lens || undefined}
       className={classes}
       ref={setRoot}
-      style={{ ...style, '--lg-radius': `${cornerRadius}px`, '--lg-shade': settings.liquidShade / 100 } as CSSProperties}
+      style={{ '--lg-radius': `${cornerRadius}px`, '--lg-shade': settings.liquidShade / 100 } as CSSProperties}
     >
       {map && displacement > 0 && size.width > 0 && size.height > 0 ? (
         plain ? (
           <PlainGlassFilter
-            aberrationIntensity={settings.aberrationIntensity}
             displacementScale={displacement}
             height={size.height}
             id={filterId}

@@ -3,7 +3,7 @@ import { motion } from 'motion/react'
 import { useT } from '../../app/i18n'
 import { SPRING_SNAPPY } from '../../shared/ui/motionTokens'
 
-export function Toggle({ checked, label, onClick }: { checked: boolean; label: string; onClick: () => void }) {
+function Toggle({ checked, label, onClick }: { checked: boolean; label: string; onClick: () => void }) {
   return (
     <button aria-label={label} aria-pressed={checked} className={`toggle ${checked ? 'is-on' : ''}`} onClick={onClick} type="button">
       <motion.span className="toggle-knob" layout transition={SPRING_SNAPPY} />

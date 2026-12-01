@@ -21,8 +21,6 @@ def resolve_default_storage_path(
     project_root: Path,
     executable: Path | str | None = None,
     frozen: bool | None = None,
-    env: Mapping[str, str] | None = None,
-    app_name: str = APP_NAME,
 ) -> Path:
     frozen_runtime = is_frozen_runtime() if frozen is None else frozen
     if not frozen_runtime:

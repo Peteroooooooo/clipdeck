@@ -10,6 +10,7 @@
 // While the filter is on, backdrop-filter glass inside the element only sees the element itself
 // (a filter isolates its subtree), which is why it is removed again as soon as the wave has gone.
 
+import { smoothStep } from './liquid/smoothStep'
 import { createPixelCanvas } from './pixelCanvas'
 
 const FILTER_ID = 'cc-liquid-ripple'
@@ -23,11 +24,6 @@ const MAP_SMOOTHING = 2.5
 let mapUrl: string | null = null
 let mapPreBlurred = false
 let nodes: { map: SVGFEImageElement; displace: SVGFEDisplacementMapElement; filter: SVGFilterElement } | null = null
-
-function smoothStep(edge0: number, edge1: number, x: number) {
-  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)))
-  return t * t * (3 - 2 * t)
-}
 
 /** Radial wave profile at normalised radius t (0 centre, 1 edge of the map). */
 function wave(t: number) {

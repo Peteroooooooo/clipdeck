@@ -2,32 +2,11 @@ import { useEffect, useRef } from 'react'
 import EdgeGlowWorker from './edgeGlow.worker?worker&inline'
 import type { EdgeGlowMessage } from './edgeGlow.worker'
 import { frameDivisor, onFrameDivisor } from './frameRate'
+import { motionOff } from './reducedMotion'
 
 interface EdgeGlowProps {
   /** Glows while something is in progress (the search box is in use). */
   active: boolean
-}
-
-let reducedMotionQuery: MediaQueryList | null | undefined
-let prefersReducedMotion = false
-
-function isReducedMotion() {
-  if (reducedMotionQuery === undefined) {
-    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-      reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
-      prefersReducedMotion = reducedMotionQuery.matches
-      reducedMotionQuery.addEventListener?.('change', (event) => {
-        prefersReducedMotion = event.matches
-      })
-    } else {
-      reducedMotionQuery = null
-    }
-  }
-  return prefersReducedMotion
-}
-
-function motionAllowed() {
-  return !(document.documentElement.classList.contains('no-motion') || isReducedMotion())
 }
 
 /**
@@ -77,7 +56,7 @@ export function EdgeGlow({ active }: EdgeGlowProps) {
       if (!worker) return
       const lit = activeRef.current
       const asleep = root.classList.contains('is-asleep')
-      const motion = motionAllowed()
+      const motion = !motionOff()
       const divisor = frameDivisor()
       if (
         lastState &&

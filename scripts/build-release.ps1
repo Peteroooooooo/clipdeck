@@ -4,15 +4,9 @@ $ErrorActionPreference = "Stop"
 $scriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $projectRoot = Split-Path -Parent $scriptRoot
 $python = Join-Path $projectRoot ".venv\Scripts\python.exe"
-$legacyOnedirOutput = Join-Path $projectRoot "dist\ClipDeck"
 
 if (-not (Test-Path $python)) {
     throw "Python virtual environment not found at $python"
-}
-
-if (Test-Path $legacyOnedirOutput) {
-    Write-Host "Removing legacy onedir output..."
-    Remove-Item -LiteralPath $legacyOnedirOutput -Recurse -Force
 }
 
 Write-Host "Building frontend..."

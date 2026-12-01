@@ -60,6 +60,9 @@ class ClipboardMonitor:
         self.poll_interval = poll_interval
         self.sleep_fn = sleep_fn
         self._last_sequence = 0
+        # Reads of one clipboard content (sequence number) that raised, in a row.
+        self._failed_sequence = 0
+        self._read_failures = 0
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -89,7 +92,16 @@ class ClipboardMonitor:
             self._last_sequence = sequence_number
             return False
 
-        capture = self.reader.read_capture()
+        try:
+            capture = self.reader.read_capture()
+        except Exception:
+            # Data that cannot be read (a broken image) fails the same way every time: after a
+            # few tries leave it, instead of opening and decoding it every poll until the next copy.
+            self._read_failures = self._read_failures + 1 if self._failed_sequence == sequence_number else 1
+            self._failed_sequence = sequence_number
+            if self._read_failures >= 3:
+                self._last_sequence = sequence_number
+            raise
         if capture is None:
             # Usually another app still holds the clipboard open; try again on the next poll.
             return False
@@ -176,7 +188,6 @@ class WindowsClipboardReader:
         self.kernel32 = ctypes.windll.kernel32
         self.shell32 = ctypes.windll.shell32
         _configure_clipboard_api(self.user32, self.kernel32, self.shell32)
-        _configure_process_api(self.user32, self.kernel32)
         self._html_format = _registered_format("HTML Format", self.user32)
         self._rtf_format = _registered_format("Rich Text Format", self.user32)
 
@@ -763,28 +774,6 @@ def _configure_clipboard_api(user32, kernel32, shell32=None) -> None:
     if shell32 is not None:
         shell32.DragQueryFileW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_wchar_p, ctypes.c_uint]
         shell32.DragQueryFileW.restype = ctypes.c_uint
-
-
-def _configure_process_api(user32, kernel32) -> None:
-    if wintypes is None:  # pragma: no cover - non-Windows guard
-        return
-
-    user32.GetForegroundWindow.argtypes = []
-    user32.GetForegroundWindow.restype = wintypes.HWND
-    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
-    user32.GetWindowThreadProcessId.restype = wintypes.DWORD
-
-    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-    kernel32.OpenProcess.restype = wintypes.HANDLE
-    kernel32.QueryFullProcessImageNameW.argtypes = [
-        wintypes.HANDLE,
-        wintypes.DWORD,
-        ctypes.c_wchar_p,
-        ctypes.POINTER(wintypes.DWORD),
-    ]
-    kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
-    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
-    kernel32.CloseHandle.restype = wintypes.BOOL
 
 
 def _configure_window_activation_api(user32) -> None:

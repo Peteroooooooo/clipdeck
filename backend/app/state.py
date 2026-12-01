@@ -13,23 +13,20 @@ from .clipboard import ClipboardCapture
 from .clipboard import WindowsClipboardService
 from .clipboard import build_record_from_capture
 from .clipboard import clip_identity
-from .models import DEFAULT_HISTORY_LIMIT
 from .models import HistoryRecord
-from .models import MAX_HISTORY_LIMIT
-from .models import MIN_HISTORY_LIMIT
-from .models import AppearanceSettings
 from .models import SettingsState
-from .models import ShortcutBindings
 from .models import ToastMessage
 from .models import default_settings
-from .models import image_save_path_from_payload
-from .models import language_from_payload
 from .runtime import resolve_default_storage_path
 from .storage import AppStorage
+from .storage import make_thumbnail_png
 from .storage import resolve_local_path
 
 
 SnapshotListener = Callable[[dict[str, object]], None]
+
+# A history write that failed is tried again after this long.
+PERSIST_RETRY_S = 2.0
 
 
 class AppState:
@@ -73,8 +70,11 @@ class AppState:
         # cleared, with the bytes of their images (whose files are pruned meanwhile).
         self.deleted_records: list[HistoryRecord] = []
         self.deleted_image_bytes: dict[str, bytes] = {}
+        self.deleted_thumbnails: dict[str, bytes] = {}
         self._listeners: list[SnapshotListener] = []
         self._lock = threading.RLock()
+        # Numbers each snapshot, so the page can drop one that arrives after a newer one.
+        self._revision = 0
         self._persist_debounce_s = max(0.0, float(persist_debounce_s))
         self._io_lock = threading.Lock()
         self._persist_timer: threading.Timer | None = None
@@ -104,14 +104,53 @@ class AppState:
             sorted_records = self._sorted_records()
             pinned = [record for record in sorted_records if record.pinned]
             recent = [record for record in sorted_records if not record.pinned]
+            self._revision += 1
             return {
+                "revision": self._revision,
                 "view": self.view,
                 "isRecordingPaused": self.is_recording_paused,
-                "pinnedRecords": [record.to_page_dict() for record in pinned],
-                "recentRecords": [record.to_page_dict() for record in recent],
+                "pinnedRecords": [self._page_record(record) for record in pinned],
+                "recentRecords": [self._page_record(record) for record in recent],
                 "settings": self.settings.to_dict(),
                 "toast": None if self.toast is None else self.toast.to_dict(),
             }
+
+    def _page_record(self, record: HistoryRecord) -> dict[str, object]:
+        page = record.to_page_dict()
+        if record.type == "image":
+            page["imagePreview"] = self.storage.image_preview(record.image_path)
+        return page
+
+    def start_preview_backfill(self) -> None:
+        """Image clips saved without a thumbnail (by an older version, or in a folder just
+        switched to) get theirs once, in the background; the list then switches to them."""
+        threading.Thread(target=self._backfill_previews, name="image-previews", daemon=True).start()
+
+    def _backfill_previews(self) -> None:
+        with self._lock:
+            storage = self.storage
+            pending = [
+                (record.id, record.image_path)
+                for record in self.records
+                if record.type == "image" and storage.image_preview(record.image_path) is None
+            ]
+        made = False
+        for record_id, image_path in pending:
+            # Read whole and closed at once: a file held open while decoding could not be pruned.
+            try:
+                image_bytes = storage.read_image_bytes(image_path)
+            except OSError:
+                continue
+            thumbnail = make_thumbnail_png(image_bytes)
+            if thumbnail is None:
+                continue
+            with self._lock:
+                # Under the lock, which pruning holds: the clip may have gone in the meantime.
+                record = self._find_record(record_id)
+                if self.storage is storage and record is not None and record.image_path == image_path:
+                    made = storage.save_thumbnail(image_path, thumbnail) or made
+        if made:
+            self._notify(self.snapshot())
 
     def is_self_written_sequence(self, sequence_number: int) -> bool:
         is_self_written = getattr(self.clipboard_service, "is_self_written_sequence", None)
@@ -137,6 +176,11 @@ class AppState:
         return self._notify(snapshot)
 
     def ingest_capture(self, capture: ClipboardCapture, *, captured_at: str | None = None) -> dict[str, object]:
+        # Made before taking the lock (decoding a large screenshot takes tens of ms), on the
+        # clipboard thread that called; unused if the image turns out to be a repeat.
+        thumbnail = None
+        if capture.image_bytes and not self.is_recording_paused:
+            thumbnail = make_thumbnail_png(capture.image_bytes)
         with self._lock:
             if self.is_recording_paused:
                 return self.snapshot()
@@ -174,6 +218,7 @@ class AppState:
                     record.image_path = self.storage.save_image_bytes(
                         record_id=record.id,
                         image_bytes=capture.image_bytes,
+                        thumbnail_png=thumbnail,
                     )
                 self._identity_cache[record.id] = (
                     record.updated_at,
@@ -248,7 +293,11 @@ class AppState:
             for record in restored:
                 image_bytes = self.deleted_image_bytes.get(record.id)
                 if record.type == "image" and image_bytes is not None:
-                    record.image_path = self.storage.save_image_bytes(record_id=record.id, image_bytes=image_bytes)
+                    record.image_path = self.storage.save_image_bytes(
+                        record_id=record.id,
+                        image_bytes=image_bytes,
+                        thumbnail_png=self.deleted_thumbnails.get(record.id),
+                    )
 
             self.records.extend(restored)
             dropped_image = self._apply_retention()
@@ -332,29 +381,7 @@ class AppState:
 
     def save_settings(self, settings: dict[str, object], pause_recording: bool) -> dict[str, object]:
         with self._lock:
-            self.settings = SettingsState(
-                launch_on_startup=bool(settings["launchOnStartup"]),
-                close_to_tray=bool(settings["closeToTray"]),
-                follow_system_theme=bool(settings["followSystemTheme"]),
-                record_text=bool(settings.get("recordText", True)),
-                record_rich_text=bool(settings.get("recordRichText", True)),
-                history_limit=_normalize_history_limit(settings.get("historyLimit")),
-                record_images=bool(settings["recordImages"]),
-                record_files=bool(settings.get("recordFiles", True)),
-                storage_path=str(settings["storagePath"]),
-                shortcuts=ShortcutBindings(
-                    toggle_panel=str(settings["shortcuts"]["togglePanel"]),
-                    primary_action=str(settings["shortcuts"]["primaryAction"]),
-                    paste_plain_text=str(settings["shortcuts"]["pastePlainText"]),
-                    toggle_pin=str(settings["shortcuts"]["togglePin"]),
-                    delete_record=str(settings["shortcuts"]["deleteRecord"]),
-                ),
-                appearance=AppearanceSettings.from_dict(
-                    settings["appearance"] if isinstance(settings.get("appearance"), dict) else None
-                ),
-                image_save_path=image_save_path_from_payload(settings.get("imageSavePath")),
-                language=language_from_payload(settings.get("language")),
-            )
+            self.settings = SettingsState.from_dict(settings)
             self.is_recording_paused = pause_recording
             self.view = "panel"
             requested_path = self.settings.storage_path
@@ -374,6 +401,8 @@ class AppState:
                 else self._make_toast("settings_saved", "success")
             )
             snapshot = self.snapshot()
+        if storage_changed:
+            self.start_preview_backfill()  # the images were copied over without their thumbnails
         return self._notify(snapshot)
 
     def default_shortcuts(self) -> dict[str, str]:
@@ -421,11 +450,15 @@ class AppState:
     def _keep_for_undo(self, records: list[HistoryRecord]) -> None:
         self.deleted_records = [_clone_record(record) for record in records]
         self.deleted_image_bytes = {}
+        self.deleted_thumbnails = {}
         for record in records:
             if record.type == "image":
                 image_bytes = self.storage.read_image_bytes(record.image_path)
                 if image_bytes is not None:
                     self.deleted_image_bytes[record.id] = image_bytes
+                thumbnail = self.storage.read_thumbnail_bytes(record.image_path)
+                if thumbnail is not None:
+                    self.deleted_thumbnails[record.id] = thumbnail
 
     def _persist_records(self, *, prune_images: bool = False) -> None:
         """Clips changed, settings did not: only the history file is written."""
@@ -464,8 +497,25 @@ class AppState:
         with self._io_lock:
             if generation < self._last_written_generation:
                 return
-            storage.save_records(records_snapshot)
-            self._last_written_generation = generation
+            try:
+                storage.save_records(records_snapshot)
+                failed = False
+            except OSError:
+                failed = True  # history.json locked for long (sync client, scanner) or drive gone
+            else:
+                self._last_written_generation = generation
+        if failed:
+            # Still unsaved: try again shortly, and the flush on exit still writes it.
+            with self._lock:
+                if self.storage is storage:
+                    self._records_dirty = True
+                    self._pending_prune_images = self._pending_prune_images or prune_images
+                    if self._persist_timer is None:
+                        timer = threading.Timer(PERSIST_RETRY_S, self.flush_persistence)
+                        timer.daemon = True
+                        timer.start()
+                        self._persist_timer = timer
+            return
         if prune_images:
             # Prune under self._lock so a concurrently captured image file can never be deleted
             # before its record is added to self.records.
@@ -677,10 +727,3 @@ def _same_folder(left: Path, right: Path) -> bool:
         return os.path.samefile(left, right)
     except OSError:
         return False
-
-
-def _normalize_history_limit(value: object) -> int:
-    if value is None:
-        return DEFAULT_HISTORY_LIMIT
-
-    return max(MIN_HISTORY_LIMIT, min(MAX_HISTORY_LIMIT, int(value)))

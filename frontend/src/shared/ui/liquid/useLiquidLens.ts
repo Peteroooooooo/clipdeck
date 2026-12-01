@@ -11,6 +11,7 @@
 // The frame loop only runs while something is still moving.
 
 import { useEffect, useRef } from 'react'
+import { motionOff } from '../reducedMotion'
 
 // Movement spring (stiffness, and the 0-1 jelly amount that lowers its damping).
 const STIFFNESS = 360
@@ -31,28 +32,6 @@ interface Spring {
 const spring = (x = 0): Spring => ({ x, v: 0, t: x })
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x))
 const settled = (s: Spring) => Math.abs(s.x - s.t) < 0.005 && Math.abs(s.v) < 0.005
-
-let reducedMotionQuery: MediaQueryList | null | undefined
-let prefersReducedMotion = false
-
-function isReducedMotion() {
-  if (reducedMotionQuery === undefined) {
-    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-      reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
-      prefersReducedMotion = reducedMotionQuery.matches
-      reducedMotionQuery.addEventListener?.('change', (event) => {
-        prefersReducedMotion = event.matches
-      })
-    } else {
-      reducedMotionQuery = null
-    }
-  }
-  return prefersReducedMotion
-}
-
-function motionOff() {
-  return document.documentElement.classList.contains('no-motion') || isReducedMotion()
-}
 
 function advance(s: Spring, dt: number, k: number, c: number) {
   const a = -k * (s.x - s.t) - c * s.v

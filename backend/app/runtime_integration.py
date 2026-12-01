@@ -68,7 +68,10 @@ class RuntimeIntegrationController:
         toggle_panel_shortcut = str(shortcuts.get("togglePanel", ""))
 
         if launch_on_startup != self._launch_on_startup:
-            self.startup_manager.set_enabled(launch_on_startup, self.startup_command)
+            try:
+                self.startup_manager.set_enabled(launch_on_startup, self.startup_command)
+            except OSError:
+                pass  # Run key write-protected (security software, policy): start without it
             self._launch_on_startup = launch_on_startup
 
         if toggle_panel_shortcut != self._toggle_panel_shortcut:

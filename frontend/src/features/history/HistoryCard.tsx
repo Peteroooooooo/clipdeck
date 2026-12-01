@@ -1,18 +1,12 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { motion, PresenceContext } from 'motion/react'
+import { motion } from 'motion/react'
 import { Copy, DownloadSimple, File, Image, PushPin, TextAa, TextAlignLeft, TrashSimple } from '@phosphor-icons/react'
 import { recordTitle, sourceName, useT } from '../../app/i18n'
 import type { HistoryRecord } from '../../app/types'
 import { LiquidGlass } from '../../shared/ui/liquid/LiquidGlass'
 import { useLensGroup } from '../../shared/ui/liquid/useLiquidLens'
-import { SPRING_SMOOTH, SPRING_SNAPPY } from '../../shared/ui/motionTokens'
-import { capsuleRef, trackCapsule } from './capsuleHole'
-
-// Under half of SPRING_SNAPPY's visual duration (0.3 s): the spring covers most of the way early,
-// so the buttons start fading in as the capsule comes into place, not after it has settled.
-const CAPSULE_ARRIVAL_MS = 140
-// .panel-card-highlight's fade-out, plus a frame.
-const HIGHLIGHT_FADE_MS = 400
+import { SPRING_SMOOTH } from '../../shared/ui/motionTokens'
+import { capsuleRef } from './capsuleHole'
 
 /**
  * Puts the row's meteor lap on the page clock (start time 0), the same for every row, so the
@@ -57,7 +51,7 @@ function SourceAvatar({ record, source }: { record: HistoryRecord; source: strin
 
   return (
     <span className={`record-avatar is-${record.type}`} aria-hidden="true" title={source}>
-      <span className="record-avatar-glyph">{glyph}</span>
+      <span>{glyph}</span>
       {badge}
     </span>
   )
@@ -72,7 +66,9 @@ function PreviewAvatar({ record, source, title }: { record: HistoryRecord; sourc
         alt={title}
         className="record-preview-image"
         height={38}
-        src={record.imagePath}
+        // The backend's small copy once it exists: decoding the original (often a 3000px
+        // screenshot) for this square stalled the page each time the row came into view.
+        src={record.imagePreview ?? record.imagePath}
         width={38}
         onError={() => setImgError(true)}
       />
@@ -87,7 +83,8 @@ interface HistoryCardProps {
   /** "3m ago", worked out by the list when it is shown, so only rows whose label changed re-render. */
   timeLabel: string
   isActive: boolean
-  isPinned: boolean
+  /** The list's rows: a new value whenever rows come, go or change, so the rows re-measure and slide. */
+  layoutKey: unknown
   onActivate: (recordId: string) => void
   onDelete: (recordId: string) => void
   onPinToggle: (recordId: string) => void
@@ -104,7 +101,7 @@ export const HistoryCard = memo(function HistoryCard({
   record,
   timeLabel,
   isActive,
-  isPinned,
+  layoutKey,
   onActivate,
   onDelete,
   onPinToggle,
@@ -158,41 +155,24 @@ export const HistoryCard = memo(function HistoryCard({
     }
   }
 
-  // The meteor on the edge runs while the row is lit: active, and for the highlight's fade after.
-  // Written to the element before paint, so it starts in the same frame as the highlight.
+  // The meteor on the active row's edge picks up the lap where the last row left it. Before paint,
+  // so it starts in the same frame as the highlight.
   useLayoutEffect(() => {
-    const card = cardRef.current
-    if (!card) return
-    if (isActive) {
-      card.dataset.lit = ''
-      syncMeteor(card)
-      return
-    }
-    if (!('lit' in card.dataset)) return
-    const timer = window.setTimeout(() => delete card.dataset.lit, HIGHLIGHT_FADE_MS)
-    return () => window.clearTimeout(timer)
+    if (isActive && cardRef.current) syncMeteor(cardRef.current)
   }, [isActive])
-  // While the capsule is still gliding over from another row, its buttons wait: the glass arrives
-  // first, then the buttons appear on it.
-  const [capsuleGliding, setCapsuleGliding] = useState(false)
-  const glideTimer = useRef(0)
-  useEffect(() => () => window.clearTimeout(glideTimer.current), [])
-  // The spring only reports completion after its last tiny wobble; the capsule looks arrived
-  // well before that, so the buttons come in at its visual arrival.
-  const startGlide = () => {
-    setCapsuleGliding(true)
-    window.clearTimeout(glideTimer.current)
-    glideTimer.current = window.setTimeout(() => setCapsuleGliding(false), CAPSULE_ARRIVAL_MS)
-  }
 
   return (
     <motion.article
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      className={`panel-card ${isPinned ? 'is-pinned' : ''}`}
+      className="panel-card"
       data-active={isActive}
       data-record-id={record.id}
       initial={{ opacity: 0, y: 8, scale: 0.98 }}
       layout={nearViewport || isActive ? 'position' : false}
+      // Re-measured only when the list changes. Without it every re-render (the pointer entering
+      // or leaving a row re-renders them all, through AnimatePresence) makes Motion measure every
+      // row of the list (LayoutGroup).
+      layoutDependency={layoutKey}
       onMouseEnter={() => onActivate(record.id)}
       onMouseLeave={cancelSpotlight}
       onMouseMove={trackSpotlight}
@@ -231,7 +211,6 @@ export const HistoryCard = memo(function HistoryCard({
 
       <div
         className="card-actions magnet-target"
-        data-gliding={isActive && capsuleGliding}
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
             setActionsFocused(false)
@@ -240,33 +219,13 @@ export const HistoryCard = memo(function HistoryCard({
         onFocus={() => setActionsFocused(true)}
         ref={actionsRef}
       >
-        {/* One capsule of liquid glass for the whole list: the active row hosts it, so it glides
-            from row to row. The old one is unmounted at once and the new one glides in from where
-            it was, so there is only ever one: kept around (AnimatePresence), Motion stacks the two
-            for the whole glide (brighter while moving), or, without its crossfade, leaves old ones
-            visible. No presence scope of its own either: a deleted row must not wait for it. */}
-        <PresenceContext.Provider value={null}>
-          {isActive ? (
-            <motion.div
-              aria-hidden="true"
-              className="card-actions-glass"
-              layoutId="card-actions-glass"
-              onLayoutAnimationComplete={() => {
-                setCapsuleGliding(false)
-                trackCapsule(0)
-              }}
-              onLayoutAnimationStart={() => {
-                startGlide()
-                trackCapsule()
-              }}
-              ref={capsuleRef}
-              transition={SPRING_SNAPPY}
-            >
-              {/* The same glass, and the same hover magnet, as the title bar capsules. */}
-              <LiquidGlass className="card-actions-liquid is-raised" magnetic />
-            </motion.div>
-          ) : null}
-        </PresenceContext.Provider>
+        {/* The active row's capsule of liquid glass, with the same glass and hover magnet as the
+            title bar capsules. It fades in on the row; the row that was left drops its own at once. */}
+        {isActive ? (
+          <div aria-hidden="true" className="card-actions-glass" ref={capsuleRef}>
+            <LiquidGlass className="card-actions-liquid is-raised" magnetic />
+          </div>
+        ) : null}
         {record.type === 'image' && onSaveImage && (
           <button
             aria-label={t.card.saveImage}
@@ -303,7 +262,7 @@ export const HistoryCard = memo(function HistoryCard({
         )}
         <button
           aria-label={record.pinned ? t.card.unpin : t.card.pin}
-          className={`action-button is-pin ${record.pinned ? 'is-pinned' : ''}`}
+          className={`action-button ${record.pinned ? 'is-pinned' : ''}`}
           data-lens=""
           onClick={() => onPinToggle(record.id)}
           title={record.pinned ? t.card.unpin : t.card.pin}

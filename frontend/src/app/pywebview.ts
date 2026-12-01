@@ -6,35 +6,11 @@ import type {
   AppView,
   HistoryRecord,
   SettingsState,
-  ShortcutBindings,
   ToastMessage,
 } from './types'
 
-type WindowApi = {
-  get_app_state: () => Promise<AppSnapshot>
-  set_view: (view: AppView) => Promise<AppSnapshot>
-  toggle_pause: () => Promise<AppSnapshot>
-  toggle_always_on_top: () => Promise<AppSnapshot>
-  toggle_pin: (recordId: string) => Promise<AppSnapshot>
-  delete_record: (recordId: string) => Promise<AppSnapshot>
-  undo_delete: () => Promise<AppSnapshot>
-  clear_all_history: () => Promise<AppSnapshot>
-  clear_unpinned_history: () => Promise<AppSnapshot>
-  copy_record: (recordId: string) => Promise<AppSnapshot>
-  save_image: (recordId: string) => Promise<AppSnapshot>
-  trigger_primary_action: (recordId: string) => Promise<AppSnapshot>
-  paste_plain_text: (recordId: string) => Promise<AppSnapshot>
-  save_settings: (settings: SettingsState, pauseRecording: boolean) => Promise<AppSnapshot>
-  default_shortcuts: () => Promise<ShortcutBindings>
-  dismiss_toast: () => Promise<AppSnapshot>
-  hide_window: () => Promise<void>
-  pick_storage_path: (currentPath: string) => Promise<string | null>
-  confirm_clear_all_history: () => Promise<boolean>
-  preview_appearance: (appearance: AppearanceSettings) => Promise<void>
-  begin_window_drag: (grabX: number, grabY: number) => Promise<void>
-  begin_window_resize?: (edge: 'top' | 'bottom', grabY: number) => Promise<void>
-  page_ready?: () => Promise<void>
-}
+// The bridge's methods, declared once on Window in vite-env.d.ts.
+type WindowApi = NonNullable<Window['pywebview']>['api']
 
 type SnapshotListener = (snapshot: AppSnapshot) => void
 
@@ -271,10 +247,14 @@ function createMockRecords(): HistoryRecord[] {
   ]
 }
 
+// Never reset (not even by resetDesktopApiMock): the page drops a snapshot older than the last one.
+let mockRevision = 0
+
 function createSnapshot(): AppSnapshot {
   const records = createMockRecords()
 
   return {
+    revision: ++mockRevision,
     view: 'panel',
     isRecordingPaused: false,
     isAlwaysOnTop: false,
@@ -327,6 +307,7 @@ function findRecord(snapshot: AppSnapshot, recordId: string) {
 function applyFallbackMutation(mutator: (draft: AppSnapshot) => void) {
   const draft = cloneSnapshot(fallbackSnapshot)
   mutator(draft)
+  draft.revision = ++mockRevision
   fallbackSnapshot = draft
   emitSnapshot(fallbackSnapshot)
   return cloneSnapshot(fallbackSnapshot)

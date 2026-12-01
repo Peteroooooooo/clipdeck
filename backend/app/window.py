@@ -11,6 +11,7 @@ from .backdrop import CONCEAL_MS
 from .backdrop import CONCEAL_SCALE
 from .backdrop import GLASS_LIVE
 from .backdrop import REVEAL_MS
+from .backdrop import _invoke
 from .backdrop import begin_window_drag
 from .backdrop import begin_window_resize
 from .backdrop import capture_desktop_backdrop
@@ -83,7 +84,6 @@ class AppWindowController:
         start_hidden: bool = False,
         close_to_tray_provider=lambda: True,
         set_on_top_callback=None,
-        hide_on_blur_provider=lambda: False,
         on_blur_hide=None,
         backdrop_capture=None,
         appearance_provider=lambda: {},
@@ -100,10 +100,8 @@ class AppWindowController:
         self.bridge = bridge
         self.snapshot_provider = snapshot_provider
         self.dev_mode = dev_mode
-        self.start_hidden = start_hidden
         self.close_to_tray_provider = close_to_tray_provider
         self.set_on_top_callback = set_window_on_top if set_on_top_callback is None else set_on_top_callback
-        self.hide_on_blur_provider = hide_on_blur_provider
         self.on_blur_hide = on_blur_hide
         self.backdrop_capture = capture_desktop_backdrop if backdrop_capture is None else backdrop_capture
         self.warm_webview = warm_hidden_webview if warm_webview is None else warm_webview
@@ -167,14 +165,10 @@ class AppWindowController:
         self.bridge._bind_is_always_on_top(lambda: self.is_always_on_top)
         self.bridge._bind_preview_appearance(self.apply_appearance)
         self.bridge._bind_begin_window_drag(self.begin_drag)
-        if hasattr(self.bridge, "_bind_begin_window_resize"):
-            self.bridge._bind_begin_window_resize(self.begin_resize)
-        if hasattr(self.bridge, "_bind_conceal_window"):
-            self.bridge._bind_conceal_window(lambda: self.hide(animated=True))
-        if hasattr(self.bridge, "_bind_page_ready"):
-            self.bridge._bind_page_ready(self.page_ready)
-        if hasattr(self.bridge, "_bind_reveal_started"):
-            self.bridge._bind_reveal_started(self.reveal_started)
+        self.bridge._bind_begin_window_resize(self.begin_resize)
+        self.bridge._bind_conceal_window(lambda: self.hide(animated=True))
+        self.bridge._bind_page_ready(self.page_ready)
+        self.bridge._bind_reveal_started(self.reveal_started)
         if self._show_when_ready:
             self._start_show_fallback(PAGE_LOAD_TIMEOUT_S)
         return self.window
@@ -551,8 +545,6 @@ class AppWindowController:
     def _handle_deactivate(self) -> None:
         if self._is_hidden or self._dialog_depth or self._is_always_on_top:
             return
-        if not self.hide_on_blur_provider():
-            return
         self.hide()
         if self.on_blur_hide is not None:
             self.on_blur_hide()
@@ -622,35 +614,12 @@ class AppWindowController:
 
 
 def set_window_on_top(window: webview.Window, enabled: bool) -> None:
-    native_window = getattr(window, "native", None)
-
-    def apply_topmost() -> None:
-        if hasattr(type(window), "on_top"):
-            window.on_top = enabled
-            return
-        if hasattr(window, "on_top"):
-            setattr(window, "on_top", enabled)
-            return
-        if native_window is not None:
-            native_window.TopMost = enabled
-
-    if native_window is None:
-        apply_topmost()
+    form = getattr(window, "native", None)
+    if form is None:
+        window.on_top = enabled
         return
-
-    if getattr(native_window, "InvokeRequired", False):
-        try:
-            from System import Action
-        except ModuleNotFoundError:
-            import clr
-
-            clr.AddReference("System.Windows.Forms")
-            from System import Action
-
-        native_window.Invoke(Action(apply_topmost))
-        return
-
-    apply_topmost()
+    # pywebview's WinForms host writes TopMost without marshalling to the UI thread.
+    _invoke(form, lambda: setattr(window, "on_top", enabled))
 
 
 def set_window_icon(window: webview.Window, icon_path: str) -> bool:

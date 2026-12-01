@@ -12,13 +12,11 @@ type GlassKey =
   | 'secondaryTextOpacity'
 type LiquidKey = 'liquidMode' | 'displacementScale' | 'aberrationIntensity' | 'elasticity' | 'frost' | 'liquidSaturation' | 'liquidShade'
 
-export type GlassValues = Pick<AppearanceSettings, GlassKey>
-export type LiquidValues = Pick<AppearanceSettings, LiquidKey>
+type GlassValues = Pick<AppearanceSettings, GlassKey>
+type LiquidValues = Pick<AppearanceSettings, LiquidKey>
 
 export interface Preset<T> {
   id: string
-  label: string
-  description: string
   values: T
 }
 
@@ -30,8 +28,6 @@ export interface Preset<T> {
 export const GLASS_PRESETS: Preset<GlassValues>[] = [
   {
     id: 'smoke',
-    label: 'Dark Glass',
-    description: 'Neutral grey glass that dims the desktop under white text',
     // From white_text_gray_glass_tuner.html: rgba(130,130,130,.10) over brightness(.66).
     values: {
       whitePoint: 164,
@@ -47,8 +43,6 @@ export const GLASS_PRESETS: Preset<GlassValues>[] = [
   },
   {
     id: 'clear-light',
-    label: 'Light Glass',
-    description: 'Thin white wash with black text, like light-mode Windows',
     values: {
       whitePoint: 255,
       blackPoint: 82,
@@ -67,26 +61,18 @@ export const GLASS_PRESETS: Preset<GlassValues>[] = [
 export const LIQUID_PRESETS: Preset<LiquidValues>[] = [
   {
     id: 'subtle',
-    label: 'Subtle',
-    description: 'A faint bend at the very edge',
     values: { liquidMode: 'standard', displacementScale: 30, aberrationIntensity: 1, elasticity: 0.08, frost: 0.15, liquidSaturation: 120, liquidShade: 0 },
   },
   {
     id: 'standard',
-    label: 'Standard',
-    description: 'liquid-glass-react defaults',
     values: { liquidMode: 'standard', displacementScale: 70, aberrationIntensity: 2, elasticity: 0.15, frost: 0.25, liquidSaturation: 140, liquidShade: 0 },
   },
   {
     id: 'strong',
-    label: 'Strong',
-    description: 'Wide lens edge and a springy pull',
     values: { liquidMode: 'prominent', displacementScale: 120, aberrationIntensity: 3, elasticity: 0.3, frost: 0.3, liquidSaturation: 170, liquidShade: 0 },
   },
   {
     id: 'calm',
-    label: 'Calm',
-    description: 'Darker, frostier glass for bright backgrounds',
     values: { liquidMode: 'standard', displacementScale: 35, aberrationIntensity: 2, elasticity: 0.15, frost: 0.5, liquidSaturation: 140, liquidShade: 20 },
   },
 ]
@@ -170,7 +156,7 @@ function glassTint(appearance: AppearanceSettings) {
 }
 
 /** Grey level the glass comes out at over a mid-grey desktop. */
-export function estimatedGlassLevel(appearance: AppearanceSettings) {
+function estimatedGlassLevel(appearance: AppearanceSettings) {
   return appearance.blackPoint + (128 / 255) * (appearance.whitePoint - appearance.blackPoint)
 }
 
@@ -189,7 +175,8 @@ export function resolveTextTone(appearance: AppearanceSettings): 'light' | 'dark
  * Pushes the appearance onto <html>: the text tone (as data-theme, which the control tokens
  * key on), the glass CSS variables and the motion switch.
  */
-export function applyAppearance(appearance: AppearanceSettings, root: HTMLElement = document.documentElement) {
+export function applyAppearance(appearance: AppearanceSettings) {
+  const root = document.documentElement
   // data-theme names the glass: white text means dark glass.
   const whiteText = resolveTextTone(appearance) === 'light'
   root.dataset.theme = whiteText ? 'dark' : 'light'

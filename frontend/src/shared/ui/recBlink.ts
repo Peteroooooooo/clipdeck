@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from 'react'
+import { reducedMotionQuery } from './reducedMotion'
 
 // The recording light's blink: the same ease between 1 and 0.25 over 1.6 s in 16 steps, set by a
 // timer ten times a second. As a CSS animation, even a stepped one, it kept the compositor ticking
@@ -13,7 +14,7 @@ export function useRecBlink(ref: RefObject<HTMLElement | null>, blinking: boolea
     const dot = ref.current
     if (!dot || !blinking) return
     const root = document.documentElement
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+    const reduced = reducedMotionQuery()
     let timer = 0
     let step = 0
 

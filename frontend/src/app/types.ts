@@ -15,6 +15,8 @@ export interface HistoryRecord {
   createdAt: string
   updatedAt: string
   imagePath: string | null
+  /** A small square copy of an image clip for the list, once the backend has made it. */
+  imagePreview?: string | null
   imageWidth: number | null
   imageHeight: number | null
   filePaths: string[]
@@ -93,9 +95,9 @@ export interface SettingsState {
   appearance: AppearanceSettings
 }
 
-export type ToastTone = 'neutral' | 'success' | 'danger'
+type ToastTone = 'neutral' | 'success' | 'danger'
 
-export type ToastActionKind = 'undo_delete' | null
+type ToastActionKind = 'undo_delete' | null
 
 /** The backend says what happened; the page words it in the app's language (i18n.ts). */
 export interface ToastMessage {
@@ -107,6 +109,8 @@ export interface ToastMessage {
 }
 
 export interface AppSnapshot {
+  /** Goes up with every snapshot the backend makes; they can arrive out of order. */
+  revision: number
   view: AppView
   isRecordingPaused: boolean
   isAlwaysOnTop: boolean

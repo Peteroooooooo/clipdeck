@@ -119,3 +119,22 @@ def test_main_hidden_secondary_launch_exits_without_signaling(monkeypatch) -> No
         "acquire_primary",
         "stop",
     ]
+
+
+def test_exit_closes_the_window_even_when_the_last_save_fails() -> None:
+    destroyed: list[bool] = []
+
+    class FailingState:
+        def flush_persistence(self) -> None:
+            raise PermissionError(32, "history.json is in use")
+
+    backend_main._shutdown(
+        tray=None,
+        window_controller=SimpleNamespace(destroy=lambda: destroyed.append(True)),
+        monitor=None,
+        runtime_integration=None,
+        single_instance_manager=None,
+        state=FailingState(),
+    )
+
+    assert destroyed == [True]

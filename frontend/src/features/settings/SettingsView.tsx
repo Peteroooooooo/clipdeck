@@ -28,7 +28,7 @@ export type { GlassInfo }
 
 interface SettingsViewProps {
   settings: SettingsState
-  glassInfo?: GlassInfo
+  glassInfo: GlassInfo
   onSave: (settings: SettingsState) => void
   onCancel: () => void
   /** Resolves to the factory shortcuts, which only replace the unsaved draft. */
@@ -36,7 +36,7 @@ interface SettingsViewProps {
   onClearAllHistory: () => void
   onPickStoragePath: (currentPath: string) => Promise<string | null>
   /** Called with the unsaved appearance on every edit, so the app can show it live. */
-  onPreviewAppearance?: (appearance: AppearanceSettings) => void
+  onPreviewAppearance: (appearance: AppearanceSettings) => void
 }
 
 type Category = 'general' | 'capture' | 'shortcuts' | 'history' | 'glass' | 'liquid'
@@ -106,7 +106,7 @@ function FolderRow({
         <div className="storage-path-value" data-testid={`${testId}-value`} title={value}>
           {value}
         </div>
-        <button aria-label={browseLabel} className="ghost-button storage-path-browse" onClick={onBrowse} type="button">
+        <button aria-label={browseLabel} className="ghost-button" onClick={onBrowse} type="button">
           {t.settings.browse}
         </button>
       </div>
@@ -122,11 +122,9 @@ function clampHistoryLimit(value: number) {
   return Math.min(HISTORY_LIMIT_MAX, Math.max(HISTORY_LIMIT_MIN, Math.trunc(value)))
 }
 
-const NO_GLASS: GlassInfo = { mode: null, liveAvailable: false }
-
 export function SettingsView({
   settings,
-  glassInfo = NO_GLASS,
+  glassInfo,
   onSave,
   onCancel,
   onRestoreDefaults,
@@ -150,7 +148,7 @@ export function SettingsView({
 
   const setAppearance = (appearance: AppearanceSettings) => {
     setDraft((currentDraft) => ({ ...currentDraft, appearance }))
-    onPreviewAppearance?.(appearance)
+    onPreviewAppearance(appearance)
   }
   const [historyLimitInput, setHistoryLimitInput] = useState(String(settings.historyLimit))
 
@@ -323,10 +321,10 @@ export function SettingsView({
                 value={draft.imageSavePath}
               />
             </div>
-            <section aria-labelledby="data-heading" className="settings-section settings-section-danger">
+            <section aria-labelledby="data-heading" className="settings-section">
               <h2 id="data-heading">{t.settings.dataHeading}</h2>
               <div className="settings-grid">
-                <div className="field-row field-row-actions">
+                <div className="field-row">
                   <div className="field-label">
                     <strong>{t.settings.clearAll[0]}</strong>
                     <span>{t.settings.clearAll[1]}</span>
@@ -384,7 +382,7 @@ export function SettingsView({
           {page ? (
             renderPage(page)
           ) : (
-            <nav aria-label={t.settings.title} className="settings-grid settings-nav">
+            <nav aria-label={t.settings.title} className="settings-grid">
               {CATEGORIES.map(({ key, icon: CategoryIcon }) => (
                 <button className="field-row settings-nav-row" key={key} onClick={() => openPage(key)} type="button">
                   <span aria-hidden="true" className="settings-nav-icon">

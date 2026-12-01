@@ -18,11 +18,12 @@
 // again to sleep.
 
 import { SPRING_SMOOTH_EASING } from './motionTokens'
+import { motionOff } from './reducedMotion'
 
 // Must match CONCEAL_SCALE / REVEAL_MS / CONCEAL_MS in backend/app/backdrop.py.
-export const CONCEAL_SCALE = 0.97
-export const REVEAL_MS = 260
-export const CONCEAL_MS = 130
+const CONCEAL_SCALE = 0.97
+const REVEAL_MS = 260
+const CONCEAL_MS = 130
 
 // Opacity and scale only: a blur filter on the whole panel re-renders every glass surface inside
 // it each frame.
@@ -39,13 +40,6 @@ const CARD_SPREAD_MS = 7 * CARD_STEP_MS
 const WAKE_MIN_MS = 40
 const WAKE_SMOOTH_MS = 25
 const WAKE_GAP_MS = 25
-
-function motionAllowed() {
-  return !(
-    document.documentElement.classList.contains('no-motion') ||
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  )
-}
 
 function panelElement() {
   return document.querySelector<HTMLElement>('.glass-window')
@@ -126,7 +120,7 @@ export function installPanelSleep() {
     const wasConcealed = root.classList.contains('is-concealed') || running.length > 0
     stopRunning()
     root.classList.remove('is-asleep', 'is-concealed')
-    if (!panel || !wasConcealed || !motionAllowed() || typeof panel.animate !== 'function') return
+    if (!panel || !wasConcealed || motionOff() || typeof panel.animate !== 'function') return
 
     running.push(panel.animate([from, SHOWN], { duration: REVEAL_MS, easing: SPRING_SMOOTH_EASING }))
     if (from.opacity === 0) {
@@ -154,7 +148,7 @@ export function installPanelSleep() {
     const panel = panelElement()
     const from: Keyframe = panel ? currentLook(panel) : SHOWN
     stopRunning()
-    if (!panel || !motionAllowed() || typeof panel.animate !== 'function') {
+    if (!panel || motionOff() || typeof panel.animate !== 'function') {
       root.classList.add('is-concealed')
       return
     }

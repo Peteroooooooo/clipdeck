@@ -1,7 +1,6 @@
 import threading
 from pathlib import Path
 from types import SimpleNamespace
-from types import FunctionType
 
 from backend.app.tray import menu_labels
 from backend.app.window import AppWindowController
@@ -442,26 +441,23 @@ def test_window_controller_reapplies_always_on_top_when_showing_window():
     assert set_on_top_calls == [True, True]
 
 
-def test_set_window_on_top_updates_native_topmost_on_ui_thread():
-    invoke_calls = {"count": 0}
+def test_set_window_on_top_updates_on_top_on_ui_thread(monkeypatch):
+    import backend.app.window as window_module
 
-    class NativeWindow:
-        def __init__(self) -> None:
-            self.TopMost = False
-            self.InvokeRequired = True
+    invoked_forms = []
 
-        def Invoke(self, callback):
-            if isinstance(callback, FunctionType):
-                raise TypeError("Invoke must receive a .NET delegate, not a raw Python function")
-            invoke_calls["count"] += 1
-            callback()
+    def fake_invoke(form, action):
+        invoked_forms.append(form)
+        action()
 
-    window = SimpleNamespace(native=NativeWindow())
+    monkeypatch.setattr(window_module, "_invoke", fake_invoke)
+    native = object()
+    window = SimpleNamespace(native=native, on_top=False)
 
     set_window_on_top(window, True)
 
-    assert window.native.TopMost is True
-    assert invoke_calls["count"] == 1
+    assert window.on_top is True
+    assert invoked_forms == [native]
 
 
 def test_place_rect_near_anchor_prefers_below_and_clamps_to_work_area():
@@ -474,7 +470,7 @@ def test_place_rect_near_anchor_prefers_below_and_clamps_to_work_area():
     assert place_rect_near_anchor(anchor=(10, 100), size=(200, 300), work_area=(0, 0, 1920, 1040)) == (0, 112)
 
 
-def _blur_controller(hide_on_blur=True):
+def _blur_controller():
     hidden = {"count": 0}
     blurred = {"count": 0}
     controller = AppWindowController(
@@ -482,7 +478,6 @@ def _blur_controller(hide_on_blur=True):
         bridge=SimpleNamespace(),
         snapshot_provider=lambda: {},
         dev_mode=False,
-        hide_on_blur_provider=lambda: hide_on_blur,
         on_blur_hide=lambda: blurred.__setitem__("count", blurred["count"] + 1),
     )
     controller.window = SimpleNamespace(hide=lambda: hidden.__setitem__("count", hidden["count"] + 1))
@@ -490,7 +485,7 @@ def _blur_controller(hide_on_blur=True):
     return controller, hidden, blurred
 
 
-def test_window_hides_on_blur_when_enabled():
+def test_window_hides_on_blur():
     controller, hidden, blurred = _blur_controller()
 
     controller._handle_deactivate()
@@ -500,7 +495,7 @@ def test_window_hides_on_blur_when_enabled():
     assert controller.is_hidden is True
 
 
-def test_window_does_not_hide_on_blur_while_dialog_open_or_pinned_or_disabled():
+def test_window_does_not_hide_on_blur_while_dialog_open_or_pinned():
     controller, hidden, _ = _blur_controller()
     controller.run_modal(controller._handle_deactivate)
     assert hidden["count"] == 0
@@ -508,10 +503,6 @@ def test_window_does_not_hide_on_blur_while_dialog_open_or_pinned_or_disabled():
     controller._is_always_on_top = True
     controller._handle_deactivate()
     assert hidden["count"] == 0
-
-    disabled, disabled_hidden, _ = _blur_controller(hide_on_blur=False)
-    disabled._handle_deactivate()
-    assert disabled_hidden["count"] == 0
 
 
 def test_showing_a_hidden_loaded_window_asks_the_page_to_prepare_its_reveal(monkeypatch):

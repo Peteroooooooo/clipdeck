@@ -349,7 +349,7 @@ const zh: Strings = {
   },
 }
 
-export const STRINGS: Record<Language, Strings> = { en, zh }
+const STRINGS: Record<Language, Strings> = { en, zh }
 
 export const I18nContext = createContext<Strings>(en)
 
@@ -378,7 +378,7 @@ export function recordTitle(record: HistoryRecord, t: Strings) {
 }
 
 /** Matches RICH_TEXT_PLACEHOLDER in backend/app/clipboard.py: rich text with no text in it. */
-export const RICH_TEXT_PLACEHOLDER = 'Rich text'
+const RICH_TEXT_PLACEHOLDER = 'Rich text'
 
 export function sourceName(record: HistoryRecord, t: Strings) {
   return record.sourceApp === 'Clipboard' ? t.card.unknownSource : record.sourceApp

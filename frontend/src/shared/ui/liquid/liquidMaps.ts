@@ -11,14 +11,10 @@
 import type { LiquidMode } from '../../../app/types'
 import { createPixelCanvas } from '../pixelCanvas'
 import { createShaderMap } from './shaderMap'
+import { smoothStep } from './smoothStep'
 
 // Big surfaces only need a coarse map; feImage stretches it back up.
 const MAX_MAP_SIDE = 480
-
-function smoothStep(edge0: number, edge1: number, x: number) {
-  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)))
-  return t * t * (3 - 2 * t)
-}
 
 export interface LiquidMaps {
   /** Displacement map for feDisplacementMap. */
@@ -49,7 +45,7 @@ export function createLiquidMap(
   width: number,
   height: number,
   radius: number,
-  needMask = true,
+  needMask: boolean,
 ): LiquidMaps | null {
   const key = `${mode} ${width} ${height} ${radius} ${needMask ? 1 : 0}`
   if (mapCache.has(key)) {

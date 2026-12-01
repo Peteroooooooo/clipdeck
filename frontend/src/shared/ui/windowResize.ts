@@ -1,7 +1,5 @@
 import { desktopApi } from '../../app/pywebview'
 
-export type ResizeEdge = 'top' | 'bottom'
-
 /**
  * Stretching the panel from `.window-resize-edge` handles (top and bottom edge).
  *
@@ -9,8 +7,8 @@ export type ResizeEdge = 'top' | 'bottom'
  * pointer until the button is released. The resize cursor stays on the whole page meanwhile, so
  * it does not flicker as the pointer runs ahead of the edge.
  */
-export function installWindowResize(target: Document = document) {
-  const root = target.documentElement
+export function installWindowResize() {
+  const root = document.documentElement
   const stopResizing = () => root.classList.remove('is-resizing')
 
   const handleMouseDown = (event: MouseEvent) => {
@@ -28,11 +26,11 @@ export function installWindowResize(target: Document = document) {
     void desktopApi.beginWindowResize(edge, Math.round(event.clientY * scale)).finally(stopResizing)
   }
 
-  target.addEventListener('mousedown', handleMouseDown)
-  target.addEventListener('mouseup', stopResizing)
+  document.addEventListener('mousedown', handleMouseDown)
+  document.addEventListener('mouseup', stopResizing)
   return () => {
-    target.removeEventListener('mousedown', handleMouseDown)
-    target.removeEventListener('mouseup', stopResizing)
+    document.removeEventListener('mousedown', handleMouseDown)
+    document.removeEventListener('mouseup', stopResizing)
     stopResizing()
   }
 }

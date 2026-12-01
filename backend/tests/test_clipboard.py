@@ -503,3 +503,25 @@ def test_set_image_skips_missing_file_uri_paths(tmp_path) -> None:
 
     assert clipboard_service._set_image((tmp_path / "missing.png").as_uri()) is False
     assert payloads == []
+
+
+def test_clipboard_data_that_cannot_be_read_is_left_after_a_few_tries() -> None:
+    class BrokenImageReader:
+        reads = 0
+
+        def get_sequence_number(self) -> int:
+            return 7
+
+        def read_capture(self) -> ClipboardCapture | None:
+            BrokenImageReader.reads += 1
+            raise SyntaxError("broken PNG file")
+
+    monitor = ClipboardMonitor(reader=BrokenImageReader(), on_capture=lambda capture: None, is_paused=lambda: False)
+
+    for _ in range(10):
+        try:
+            monitor.poll_once()
+        except SyntaxError:
+            pass
+
+    assert BrokenImageReader.reads == 3

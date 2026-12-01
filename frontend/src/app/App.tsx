@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useEffect, useMemo, useState } from 'react'
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MotionConfig, motion } from 'motion/react'
 import { QuickPanelView } from '../features/panel/QuickPanelView'
 import { SettingsView, type GlassInfo } from '../features/settings/SettingsView'
@@ -31,6 +31,7 @@ function recordDisplayEqual(a: HistoryRecord, b: HistoryRecord) {
     a.pinned === b.pinned &&
     a.updatedAt === b.updatedAt &&
     a.imagePath === b.imagePath &&
+    a.imagePreview === b.imagePreview &&
     a.imageWidth === b.imageWidth &&
     a.imageHeight === b.imageHeight &&
     stringArrayEqual(a.filePaths, b.filePaths)
@@ -189,7 +190,12 @@ function App() {
     void desktopApi.previewAppearance(savedAppearance).then(() => setPreviewAppearance(null))
   }, [strandedPreview, savedAppearance])
 
+  // A bridge call's reply and a pushed snapshot travel on separate threads, so an older one can
+  // land after a newer one (a deleted clip would come back); the older one is dropped.
+  const revisionRef = useRef(-1)
   const commitSnapshot = useCallback((nextSnapshot: AppSnapshot) => {
+    if (nextSnapshot.revision <= revisionRef.current) return
+    revisionRef.current = nextSnapshot.revision
     startTransition(() => {
       setSnapshot((prev) => reconcileSnapshot(prev, nextSnapshot))
     })
@@ -325,8 +331,14 @@ function App() {
         onPickStoragePath={(currentPath: string) => desktopApi.pickStoragePath(currentPath)}
         onRestoreDefaults={() => desktopApi.defaultShortcuts()}
         onSave={(settings: SettingsState) => {
-          endAppearancePreview()
-          void syncSnapshot(desktopApi.saveSettings(settings, snapshot.isRecordingPaused))
+          // The preview ends in the same render as the saved snapshot arrives: ended at the click,
+          // the page showed the old look for the whole save round trip.
+          void desktopApi.saveSettings(settings, snapshot.isRecordingPaused).then((next) =>
+            startTransition(() => {
+              endAppearancePreview()
+              commitSnapshot(next)
+            }),
+          )
         }}
         settings={snapshot.settings}
       />

@@ -10,7 +10,7 @@ const SAMPLE_TONES = ['accent', 'success', 'warning', 'danger', 'accent'] as con
 function SampleRows() {
   const t = useT()
   return (
-    <div className="liquid-preview-rows">
+    <div>
       {t.appearance.previewRows.map(([title, meta], index) => (
         <div className="liquid-preview-row" key={title}>
           <span className={`liquid-preview-dot is-${SAMPLE_TONES[index % SAMPLE_TONES.length]}`} />

@@ -42,7 +42,7 @@ VK_RBUTTON = 0x02
 CURSOR_GAP = 12
 
 
-# Reveal / conceal motion shared by the native glass and the page (panelReveal.ts).
+# Reveal / conceal motion shared by the native glass and the page (panelSleep.ts).
 CONCEAL_SCALE = 0.97
 REVEAL_MS = 260
 CONCEAL_MS = 130
@@ -98,8 +98,8 @@ class GlassBackdrop:
 
     def animate(self, *, opacity: float, scale: float, ms: int, from_concealed: bool = False) -> None:
         """Fade/scale the whole native glass on the compositor, in step with the page's reveal and
-        conceal animations. No-op with an older helper DLL."""
-        if self._live_dll is None or not hasattr(self._live_dll, "cc_live_backdrop_animate"):
+        conceal animations."""
+        if self._live_dll is None:
             return
 
         def apply() -> None:
@@ -118,7 +118,7 @@ class GlassBackdrop:
     def set_live_strength(self, strength: float) -> None:
         """Fade the live blur between none (0, the desktop shows through sharp) and Windows' full,
         fixed-strength blur (1)."""
-        if self._live_dll is None or not hasattr(self._live_dll, "cc_live_backdrop_set_opacity"):
+        if self._live_dll is None:
             return
 
         def apply() -> None:
@@ -137,7 +137,7 @@ class GlassBackdrop:
         _invoke(self._form, apply)
 
     def wake(self) -> None:
-        if self._live_dll is None or not hasattr(self._live_dll, "cc_live_backdrop_wake"):
+        if self._live_dll is None:
             return
         try:
             self._live_dll.cc_live_backdrop_wake()
@@ -206,8 +206,7 @@ def install_glass_backdrop(
                 result["mode"] = GLASS_LIVE if prefer_live else GLASS_SNAPSHOT
                 # Real, adjustable blur from a capture that leaves this window out. Falls back to
                 # the fixed host blur when the system cannot deliver it.
-                if hasattr(live_dll, "cc_live_filter_start"):
-                    result["filtered"] = live_dll.cc_live_filter_start(wintypes.HWND(hwnd)) == 0
+                result["filtered"] = live_dll.cc_live_filter_start(wintypes.HWND(hwnd)) == 0
 
     def reapply(_sender=None, _args=None) -> None:
         # pywebview resets the backdrop to Mica on theme changes; restore transparency afterwards.
@@ -227,8 +226,6 @@ def install_glass_backdrop(
 
 
 def live_backdrop_dll_path() -> Path:
-    import sys
-
     bundle_root = getattr(sys, "_MEIPASS", None)
     if bundle_root is not None:
         return Path(bundle_root) / "native" / "clipdeck_backdrop.dll"
@@ -241,21 +238,16 @@ def _load_live_backdrop():
         return None
     try:
         dll = ctypes.WinDLL(str(path))
-    except OSError:
-        return None
-    dll.cc_live_backdrop_attach.argtypes = [wintypes.HWND, ctypes.c_float, ctypes.c_float]
-    dll.cc_live_backdrop_attach.restype = ctypes.c_int
-    dll.cc_live_backdrop_resize.argtypes = [ctypes.c_float, ctypes.c_float]
-    dll.cc_live_backdrop_set_radius.argtypes = [ctypes.c_float]
-    dll.cc_live_backdrop_set_visible.argtypes = [ctypes.c_int]
-    if hasattr(dll, "cc_live_backdrop_set_opacity"):
+        dll.cc_live_backdrop_attach.argtypes = [wintypes.HWND, ctypes.c_float, ctypes.c_float]
+        dll.cc_live_backdrop_attach.restype = ctypes.c_int
+        dll.cc_live_backdrop_resize.argtypes = [ctypes.c_float, ctypes.c_float]
+        dll.cc_live_backdrop_set_radius.argtypes = [ctypes.c_float]
+        dll.cc_live_backdrop_set_visible.argtypes = [ctypes.c_int]
         dll.cc_live_backdrop_set_opacity.argtypes = [ctypes.c_float]
-    if hasattr(dll, "cc_live_filter_start"):
         dll.cc_live_filter_start.argtypes = [wintypes.HWND]
         dll.cc_live_filter_start.restype = ctypes.c_int
         dll.cc_live_filter_set.argtypes = [ctypes.c_float] * 2
         dll.cc_live_filter_status.restype = ctypes.c_int
-    if hasattr(dll, "cc_live_backdrop_animate"):
         dll.cc_live_backdrop_animate.argtypes = [
             ctypes.c_float,
             ctypes.c_float,
@@ -265,12 +257,14 @@ def _load_live_backdrop():
             ctypes.c_int,
             ctypes.c_float,
         ]
-    if hasattr(dll, "cc_window_drag_begin"):
         dll.cc_window_drag_begin.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int]
         dll.cc_window_drag_begin.restype = ctypes.c_int
-    if hasattr(dll, "cc_live_backdrop_wake"):
         dll.cc_live_backdrop_wake.argtypes = []
         dll.cc_live_backdrop_wake.restype = None
+    except OSError:
+        return None
+    except AttributeError:  # an out-of-date helper missing an export: use the snapshot glass
+        return None
     return dll
 
 
@@ -291,7 +285,7 @@ def begin_window_drag(window, grab: tuple[int, int], *, elastic: bool) -> None:
     if _drag_dll is None:
         _drag_dll = _load_live_backdrop() or False
     hwnd = wintypes.HWND(form.Handle.ToInt64())
-    if _drag_dll and hasattr(_drag_dll, "cc_window_drag_begin"):
+    if _drag_dll:
         _drag_dll.cc_window_drag_begin(hwnd, int(grab[0]), int(grab[1]), 1 if elastic else 0)
         return
 

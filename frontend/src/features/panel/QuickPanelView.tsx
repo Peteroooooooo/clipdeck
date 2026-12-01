@@ -12,6 +12,7 @@ import { LiquidGlass } from '../../shared/ui/liquid/LiquidGlass'
 import { SPRING_SMOOTH, SPRING_SNAPPY } from '../../shared/ui/motionTokens'
 import { OverlayScrollbar } from '../../shared/ui/OverlayScrollbar'
 import { useRecBlink } from '../../shared/ui/recBlink'
+import { motionOff } from '../../shared/ui/reducedMotion'
 import { timeAgo } from '../../shared/utils/timeAgo'
 import { HistoryCard } from '../history/HistoryCard'
 
@@ -114,10 +115,6 @@ function matchesFilter(record: HistoryRecord, filter: FilterKey) {
   const types = FILTER_TYPES[filter]
   return types === null || types.includes(record.type)
 }
-
-const motionOff = () =>
-  document.documentElement.classList.contains('no-motion') ||
-  Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
 
 /** The pushpin from the design demo: head at the top right, needle to the bottom left. */
 function PinGlyph({ ref }: { ref: React.Ref<SVGSVGElement> }) {
@@ -583,8 +580,8 @@ export function QuickPanelView({
   const renderCard = (record: HistoryRecord) => (
     <HistoryCard
       isActive={resolvedActiveId === record.id}
-      isPinned={record.pinned}
       key={record.id}
+      layoutKey={allCards}
       observeVisibility={observeCardVisibility}
       onActivate={handleActivate}
       onDelete={handleDelete}

@@ -36,7 +36,7 @@ const decimal = (digits: number) => (value: number) => value.toFixed(digits)
 /** Template names and descriptions in the app's language. */
 function localized<T>(presets: Preset<T>[], t: Strings) {
   return presets.map((preset) => {
-    const [label, description] = t.appearance.presets[preset.id] ?? [preset.label, preset.description]
+    const [label, description] = t.appearance.presets[preset.id]
     return { ...preset, label, description }
   })
 }

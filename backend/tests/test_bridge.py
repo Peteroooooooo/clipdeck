@@ -30,6 +30,7 @@ def test_bridge_returns_frontend_friendly_snapshot_shape(tmp_path: Path) -> None
     snapshot = bridge.get_app_state()
 
     assert set(snapshot) == {
+        "revision",
         "view",
         "isRecordingPaused",
         "isAlwaysOnTop",

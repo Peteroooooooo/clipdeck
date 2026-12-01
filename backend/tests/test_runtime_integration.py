@@ -94,7 +94,6 @@ def test_resolve_default_storage_path_uses_project_data_for_source_runtime() -> 
     storage_path = resolve_default_storage_path(
         project_root=TEST_PROJECT_ROOT,
         frozen=False,
-        env={"LOCALAPPDATA": str(TEST_LOCAL_APP_DATA)},
     )
 
     assert storage_path == TEST_PROJECT_ROOT / "data"
@@ -105,7 +104,6 @@ def test_resolve_default_storage_path_uses_executable_directory_for_frozen_runti
         project_root=TEST_PROJECT_ROOT,
         executable=Path("C:/Program Files/ClipDeck/ClipDeck.exe"),
         frozen=True,
-        env={"LOCALAPPDATA": str(TEST_LOCAL_APP_DATA)},
     )
 
     assert storage_path == Path("C:/Program Files/ClipDeck/data")
@@ -140,3 +138,27 @@ def test_runtime_integration_syncs_startup_and_global_toggle_shortcut_without_re
     assert len(hotkey_manager.calls) == 1
     hotkey_manager.calls[0][1]()
     assert toggles["count"] == 1
+
+
+def test_a_write_protected_run_key_does_not_stop_the_app_or_the_hotkey() -> None:
+    class LockedStartupManager:
+        calls = 0
+
+        def set_enabled(self, enabled: bool, command: str) -> None:
+            LockedStartupManager.calls += 1
+            raise PermissionError(5, "Access is denied")
+
+    hotkey_manager = DummyHotkeyManager()
+    controller = RuntimeIntegrationController(
+        startup_manager=LockedStartupManager(),
+        hotkey_manager=hotkey_manager,
+        startup_command="ClipDeck.exe --start-hidden",
+        toggle_window=lambda: None,
+    )
+    snapshot = {"settings": {"launchOnStartup": True, "shortcuts": {"togglePanel": "Alt + Space"}}}
+
+    controller.sync(snapshot)
+    controller.sync(snapshot)
+
+    assert LockedStartupManager.calls == 1
+    assert len(hotkey_manager.calls) == 1

@@ -14,7 +14,7 @@ describe('HistoryCard', () => {
       <HistoryCard
         timeLabel="just now"
         isActive={false}
-        isPinned={false}
+        layoutKey={null}
         onActivate={onActivate}
         onCopy={vi.fn()}
         onDelete={onDelete}
@@ -67,7 +67,7 @@ describe('HistoryCard', () => {
       <HistoryCard
         timeLabel="just now"
         isActive={false}
-        isPinned={false}
+        layoutKey={null}
         onActivate={vi.fn()}
         onCopy={vi.fn()}
         onDelete={vi.fn()}
@@ -86,7 +86,7 @@ describe('HistoryCard', () => {
       <HistoryCard
         timeLabel="just now"
         isActive={false}
-        isPinned={false}
+        layoutKey={null}
         onActivate={vi.fn()}
         onCopy={vi.fn()}
         onDelete={vi.fn()}
@@ -103,7 +103,7 @@ describe('HistoryCard', () => {
       <HistoryCard
         timeLabel="just now"
         isActive={false}
-        isPinned={false}
+        layoutKey={null}
         onActivate={vi.fn()}
         onCopy={vi.fn()}
         onDelete={vi.fn()}
@@ -138,7 +138,7 @@ describe('HistoryCard', () => {
       <HistoryCard
         timeLabel="just now"
         isActive={false}
-        isPinned={false}
+        layoutKey={null}
         onActivate={vi.fn()}
         onCopy={vi.fn()}
         onDelete={vi.fn()}
@@ -175,7 +175,7 @@ describe('HistoryCard', () => {
       <HistoryCard
         timeLabel="just now"
         isActive={false}
-        isPinned={false}
+        layoutKey={null}
         onActivate={vi.fn()}
         onCopy={vi.fn()}
         onDelete={vi.fn()}

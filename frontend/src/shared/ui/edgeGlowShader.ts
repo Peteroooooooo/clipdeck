@@ -156,7 +156,7 @@ function srgbToOklab(hex: string): number[] {
   ]
 }
 
-export interface EdgeGlowFrame {
+interface EdgeGlowFrame {
   /** Seconds since the glow started. */
   time: number
   /** 0 (out) to 1 (fully lit). */
@@ -169,7 +169,6 @@ export interface EdgeGlowRenderer {
   /** Canvas size in device px, the window's corner radius in CSS px. */
   resize(width: number, height: number, dpr: number, radius: number): void
   draw(frame: EdgeGlowFrame): void
-  dispose(): void
 }
 
 function compile(gl: WebGL2RenderingContext, type: number, source: string) {
@@ -308,13 +307,6 @@ export function createEdgeGlowRenderer(canvas: OffscreenCanvas): EdgeGlowRendere
       gl.uniform1f(u.presence, presence)
       gl.uniform1f(u.reach, reach)
       gl.drawArrays(gl.TRIANGLES, 0, vertexCount)
-    },
-    dispose() {
-      gl.deleteBuffer(buffer)
-      gl.deleteProgram(program)
-      gl.deleteShader(vertex)
-      gl.deleteShader(fragment)
-      gl.getExtension('WEBGL_lose_context')?.loseContext()
     },
   }
 }

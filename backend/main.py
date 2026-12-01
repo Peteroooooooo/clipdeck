@@ -81,7 +81,6 @@ def main(argv: list[str] | None = None) -> None:
         dev_mode=dev_mode,
         start_hidden=start_hidden,
         close_to_tray_provider=lambda: state.settings.close_to_tray,
-        hide_on_blur_provider=lambda: True,
         on_blur_hide=state.clear_paste_target,
         appearance_provider=lambda: state.settings.appearance.to_dict(),
         window_icon=resolve_window_icon(project_root=project_root),
@@ -146,7 +145,7 @@ def main(argv: list[str] | None = None) -> None:
         show_history=show_without_paste_target,
         show_settings=show_without_paste_target,
         exit_app=lambda: _shutdown(
-            tray=None,
+            tray=tray,
             window_controller=window_controller,
             monitor=monitor,
             runtime_integration=runtime_integration,
@@ -155,19 +154,11 @@ def main(argv: list[str] | None = None) -> None:
             state=state,
         ),
     )
-    tray.exit_app = lambda: _shutdown(
-        tray=tray,
-        window_controller=window_controller,
-        monitor=monitor,
-        runtime_integration=runtime_integration,
-        single_instance_manager=single_instance_manager,
-        foreground_watcher=foreground_watcher,
-        state=state,
-    )
     tray.run()
     tray_holder["tray"] = tray
     state.subscribe(runtime_integration.sync)
     runtime_integration.sync(state.snapshot())
+    state.start_preview_backfill()
     monitor.start()
     foreground_watcher.start()
 
@@ -195,7 +186,10 @@ def _shutdown(
     if single_instance_manager is not None:
         single_instance_manager.stop()
     if state is not None:
-        state.flush_persistence()
+        try:
+            state.flush_persistence()
+        except Exception:  # noqa: BLE001 - the window must still close, or the process lingers unseen
+            pass
     window_controller.destroy()
 
 

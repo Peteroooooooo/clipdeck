@@ -10,7 +10,7 @@ const INTERACTIVE = 'button, input, textarea, select, a, label, [role="tab"]'
  * sends every mouse move through the bridge, which stutters.) The grab point goes in physical
  * pixels, the unit the native side moves the window in.
  */
-export function installWindowDrag(target: Document = document) {
+export function installWindowDrag() {
   const handleMouseDown = (event: MouseEvent) => {
     if (event.button !== 0 || !(event.target instanceof Element) || !event.target.closest('.window-drag-region')) {
       return
@@ -25,6 +25,6 @@ export function installWindowDrag(target: Document = document) {
     void desktopApi.beginWindowDrag(Math.round(event.clientX * scale), Math.round(event.clientY * scale))
   }
 
-  target.addEventListener('mousedown', handleMouseDown)
-  return () => target.removeEventListener('mousedown', handleMouseDown)
+  document.addEventListener('mousedown', handleMouseDown)
+  return () => document.removeEventListener('mousedown', handleMouseDown)
 }

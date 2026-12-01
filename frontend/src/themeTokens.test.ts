@@ -9,7 +9,7 @@ const css = readFileSync(cssPath, 'utf8')
 describe('visual theme tokens', () => {
   test('defines the thin-glass material for both appearances', () => {
     expect(css).toContain('color-scheme: light dark;')
-    // The theme (system / light / dark) is resolved in JS onto <html data-theme>.
+    // The text tone (auto / light / dark) is resolved in JS onto <html data-theme>.
     expect(css).toContain(":root[data-theme='dark'] {")
     expect(css).toContain('--window-tint:')
     expect(css).toContain('--layer-active:')

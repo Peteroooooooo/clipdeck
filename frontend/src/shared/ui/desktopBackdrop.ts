@@ -7,6 +7,8 @@
  * variables that `.glass-backdrop` uses to line the snapshot up with the real desktop.
  */
 
+import { motionOff } from './reducedMotion'
+
 interface BackdropDetail {
   url: string
   left: number
@@ -53,12 +55,7 @@ function fadeIn(element: HTMLElement | null, target: HTMLElement) {
     activeAnimation.cancel()
     activeAnimation = null
   }
-  if (
-    !element ||
-    typeof element.animate !== 'function' ||
-    document.documentElement.classList.contains('no-motion') ||
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  ) {
+  if (!element || typeof element.animate !== 'function' || motionOff()) {
     clearPrev(target)
     return
   }
@@ -70,18 +67,15 @@ function fadeIn(element: HTMLElement | null, target: HTMLElement) {
       clearPrev(target)
     }
   }
-  if (anim.finished && typeof anim.finished.then === 'function') {
-    anim.finished.then(done, () => {
-      if (activeAnimation === anim) {
-        activeAnimation = null
-      }
-    })
-  } else {
-    anim.onfinish = done
-  }
+  anim.finished.then(done, () => {
+    if (activeAnimation === anim) {
+      activeAnimation = null
+    }
+  })
 }
 
-export function installDesktopBackdrop(root: HTMLElement = document.documentElement) {
+export function installDesktopBackdrop() {
+  const root = document.documentElement
   const handleBackdrop = (event: Event) => {
     const detail = (event as CustomEvent<BackdropDetail>).detail
     if (!detail?.url) {

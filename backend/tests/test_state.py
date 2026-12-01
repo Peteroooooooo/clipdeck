@@ -904,3 +904,96 @@ def test_debounced_persistence_coalesces_writes_and_flush_persists_immediately(t
         "first item",
     ]
 
+
+
+def _png(width: int, height: int) -> bytes:
+    import io
+
+    from PIL import Image
+
+    output = io.BytesIO()
+    Image.new("RGB", (width, height), (40, 120, 200)).save(output, "PNG")
+    return output.getvalue()
+
+
+def test_a_large_image_clip_gets_a_small_square_preview_and_undo_keeps_it(tmp_path: Path) -> None:
+    from PIL import Image
+
+    state = build_state(tmp_path)
+    created = state.ingest_capture(
+        ClipboardCapture(image_bytes=_png(1600, 900), image_width=1600, image_height=900, source_app="Snipping Tool"),
+        captured_at="2026-03-11T10:21:00",
+    )
+    record = created["recentRecords"][0]
+    preview = image_uri_to_path(str(record["imagePreview"]))
+    with Image.open(preview) as thumbnail:
+        assert thumbnail.size == (96, 96)
+
+    state.delete_record(str(record["id"]))
+    assert not preview.exists()
+
+    restored = state.undo_delete()
+
+    assert restored["recentRecords"][0]["imagePreview"] == record["imagePreview"]
+    assert preview.exists()
+
+
+def test_a_small_image_clip_is_shown_as_it_is(tmp_path: Path) -> None:
+    state = build_state(tmp_path)
+    created = state.ingest_capture(
+        ClipboardCapture(image_bytes=_png(120, 80), image_width=120, image_height=80, source_app="Snipping Tool"),
+        captured_at="2026-03-11T10:21:00",
+    )
+
+    assert created["recentRecords"][0]["imagePreview"] is None
+
+
+def test_image_clips_saved_without_a_preview_get_one_in_the_background(tmp_path: Path) -> None:
+    state = build_state(tmp_path)
+    state.ingest_capture(
+        ClipboardCapture(image_bytes=_png(1600, 900), image_width=1600, image_height=900, source_app="Snipping Tool"),
+        captured_at="2026-03-11T10:21:00",
+    )
+    # As an older version left it: the image, no thumbnail.
+    for thumbnail in state.storage.thumbs_path.iterdir():
+        thumbnail.unlink()
+    reopened = build_state(tmp_path)
+    assert reopened.snapshot()["recentRecords"][0]["imagePreview"] is None
+    published = threading.Event()
+    reopened.subscribe(lambda snapshot: published.set() if snapshot["recentRecords"][0]["imagePreview"] else None)
+
+    reopened.start_preview_backfill()
+
+    assert published.wait(5)
+
+
+def test_a_history_write_that_fails_is_tried_again(tmp_path: Path) -> None:
+    storage = AppStorage(base_path=tmp_path / "data")
+    state = AppState(storage=storage, persist_debounce_s=0.01)
+    original_save_records = storage.save_records
+    attempts: list[int] = []
+
+    def locked_once(records) -> None:
+        attempts.append(len(records))
+        if len(attempts) == 1:
+            raise PermissionError(32, "history.json is in use")
+        original_save_records(records)
+
+    storage.save_records = locked_once
+    state.ingest_capture(ClipboardCapture(text="keep me", source_app="VS Code"), captured_at="2026-03-11T13:00:00")
+    time.sleep(0.2)
+    assert len(attempts) == 1  # the write failed; the retry waits a while
+
+    state.flush_persistence()  # as on exit
+
+    assert len(attempts) == 2
+    assert [record.summary for record in AppStorage(base_path=tmp_path / "data").load_records()] == ["keep me"]
+
+
+def test_snapshots_are_numbered_in_the_order_they_are_made(tmp_path: Path) -> None:
+    state = build_state(tmp_path)
+
+    first = state.snapshot()["revision"]
+    second = state.toggle_pause()["revision"]
+
+    assert second > first

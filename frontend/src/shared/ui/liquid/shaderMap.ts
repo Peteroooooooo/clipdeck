@@ -3,13 +3,7 @@
 // it from https://github.com/shuding/liquid-glass.
 
 import { createPixelCanvas } from '../pixelCanvas'
-
-const MAX_MAP_SIDE = 480
-
-function smoothStep(a: number, b: number, t: number) {
-  const x = Math.max(0, Math.min(1, (t - a) / (b - a)))
-  return x * x * (3 - 2 * x)
-}
+import { smoothStep } from './smoothStep'
 
 function roundedRectSdf(x: number, y: number, width: number, height: number, radius: number) {
   const qx = Math.abs(x) - width + radius
@@ -28,13 +22,8 @@ function liquidLens(u: number, v: number) {
   return { x: ix * scaled + 0.5, y: iy * scaled + 0.5 }
 }
 
-export function createShaderMap(width: number, height: number): string | null {
-  if (width < 1 || height < 1) {
-    return null
-  }
-  const scale = Math.min(1, MAX_MAP_SIDE / Math.max(width, height))
-  const w = Math.max(1, Math.round(width * scale))
-  const h = Math.max(1, Math.round(height * scale))
+/** `w` and `h` are the map size in pixels, already clamped by createLiquidMap. */
+export function createShaderMap(w: number, h: number): string | null {
   const { canvas, context } = createPixelCanvas(w, h)
   if (!context) {
     return null

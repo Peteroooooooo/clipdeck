@@ -2,7 +2,7 @@ import { createContext } from 'react'
 import { DEFAULT_APPEARANCE } from '../../../app/appearance'
 import type { AppearanceSettings } from '../../../app/types'
 
-export type LiquidSettings = Pick<
+type LiquidSettings = Pick<
   AppearanceSettings,
   | 'liquidEnabled'
   | 'liquidMode'
